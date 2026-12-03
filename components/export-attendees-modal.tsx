@@ -14,8 +14,64 @@ interface ExportAttendeesModalProps {
   onClose: () => void
 }
 
+type ExportScope = "registered" | "attended"
+
+function normalizeMatch(value?: string | null) {
+  return String(value || "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+function hasAttended(attendance: { status?: string }[] | null) {
+  return Array.isArray(attendance) && attendance.some((record) => record?.status === "Present")
+}
+
+function excludeDuplicateAttendees<T extends { id: number; email?: string | null; personal_name?: string | null; middle_name?: string | null; last_name?: string | null }>(list: T[]) {
+  const parent = new Map<number, number>()
+  const find = (id: number): number => {
+    const current = parent.get(id) ?? id
+    if (current === id) return id
+    const root = find(current)
+    parent.set(id, root)
+    return root
+  }
+  const unite = (a: number, b: number) => {
+    const rootA = find(a)
+    const rootB = find(b)
+    if (rootA !== rootB) parent.set(rootB, rootA)
+  }
+
+  list.forEach((attendee) => parent.set(attendee.id, attendee.id))
+  const emailOwner = new Map<string, number>()
+  const nameOwner = new Map<string, number>()
+
+  list.forEach((attendee) => {
+    const email = normalizeMatch(attendee.email)
+    const name = normalizeMatch([attendee.personal_name, attendee.middle_name, attendee.last_name].filter(Boolean).join(" "))
+    if (email) {
+      const previous = emailOwner.get(email)
+      if (previous) unite(previous, attendee.id)
+      else emailOwner.set(email, attendee.id)
+    }
+    if (name) {
+      const previous = nameOwner.get(name)
+      if (previous) unite(previous, attendee.id)
+      else nameOwner.set(name, attendee.id)
+    }
+  })
+
+  const kept = new Map<number, T>()
+  list.forEach((attendee) => {
+    const root = find(attendee.id)
+    const current = kept.get(root)
+    if (!current || attendee.id < current.id) kept.set(root, attendee)
+  })
+
+  return [...kept.values()].sort((a, b) => a.id - b.id)
+}
+
 export default function ExportAttendeesModal({ eventId, eventName, open, onClose }: ExportAttendeesModalProps) {
   const [loading, setLoading] = useState(false)
+  const [scope, setScope] = useState<ExportScope>("registered")
+  const [skipDuplicates, setSkipDuplicates] = useState(false)
 
   const formatDate = (date: string | null) => {
     if (!date) return ""
@@ -64,8 +120,22 @@ export default function ExportAttendeesModal({ eventId, eventName, open, onClose
         return
       }
 
+      let exportRows = scope === "attended"
+        ? attendees.filter((attendee) => hasAttended(attendee.attendance))
+        : attendees
+
+      if (skipDuplicates) {
+        exportRows = excludeDuplicateAttendees(exportRows)
+      }
+
+      if (exportRows.length === 0) {
+        alert(scope === "attended" ? "No attended participants match this export." : "No participants match this export.")
+        setLoading(false)
+        return
+      }
+
       // Transform data for Excel
-      const excelData = attendees.map((attendee) => ({
+      const excelData = exportRows.map((attendee) => ({
         "ID": attendee.id,
         "Reference ID": attendee.reference_id || "",
         "First Name": attendee.personal_name || "",
@@ -121,12 +191,14 @@ export default function ExportAttendeesModal({ eventId, eventName, open, onClose
       XLSX.utils.book_append_sheet(wb, ws, "Attendees")
 
       // Generate filename with event name and date
-      const fileName = `${eventName.replace(/[^a-z0-9]/gi, "_")}_Attendees_${new Date().toISOString().split("T")[0]}.xlsx`
+      const scopeLabel = scope === "attended" ? "Attended" : "Registered"
+      const duplicateLabel = skipDuplicates ? "_NoDuplicates" : ""
+      const fileName = `${eventName.replace(/[^a-z0-9]/gi, "_")}_${scopeLabel}${duplicateLabel}_${new Date().toISOString().split("T")[0]}.xlsx`
 
       // Download file
       XLSX.writeFile(wb, fileName)
 
-      alert(`✅ Successfully exported ${attendees.length} attendee(s)!`)
+      alert(`✅ Successfully exported ${exportRows.length} attendee(s)!`)
       onClose()
     } catch (error) {
       console.error("Error exporting to Excel:", error)
@@ -145,11 +217,53 @@ export default function ExportAttendeesModal({ eventId, eventName, open, onClose
             Export Attendees to Excel
           </DialogTitle>
           <DialogDescription>
-            Download all attendee information for <strong>{eventName}</strong> as an Excel file.
+            Choose who to include for <strong>{eventName}</strong>, then download the Excel file.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold text-[#0B1F14]">Who to export</legend>
+            {([
+              ["registered", "All registered", "Every person who signed up for this event."],
+              ["attended", "All attended", "Only people marked present on at least one event day."],
+            ] as const).map(([value, label, hint]) => (
+              <label
+                key={value}
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-2.5 ${
+                  scope === value ? "border-[#00D47E] bg-[#00D47E]/10" : "border-[#E8EAEB] bg-white"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="export-scope"
+                  checked={scope === value}
+                  onChange={() => setScope(value)}
+                  className="mt-1 accent-[#00D47E]"
+                />
+                <span>
+                  <span className="block text-sm font-semibold text-[#1E1E1E]">{label}</span>
+                  <span className="block text-xs text-[#8D959D]">{hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8EAEB] px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={skipDuplicates}
+              onChange={(event) => setSkipDuplicates(event.target.checked)}
+              className="mt-1 accent-[#00D47E]"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-[#1E1E1E]">Exclude duplicates</span>
+              <span className="block text-xs text-[#8D959D]">
+                Keep one registration when people share an email or full name. The earliest signup is kept.
+              </span>
+            </span>
+          </label>
+
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <p className="text-sm text-blue-900 font-medium mb-2">Excel file will include:</p>
             <ul className="text-sm text-blue-700 space-y-1 list-disc list-inside">

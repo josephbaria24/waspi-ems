@@ -59,6 +59,7 @@ interface EmailResult {
 
 export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId: string; scheduleDates: EventScheduleDate[]; refreshKey?: number }) {
   const [searchQuery, setSearchQuery] = useState("")
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false)
   const [attendees, setAttendees] = useState<Attendee[]>([])
   const [editingAttendee, setEditingAttendee] = useState<Attendee | null>(null)
   const [editForm, setEditForm] = useState<Partial<Attendee>>({})
@@ -551,17 +552,54 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
     handleCancelQuickAction()
   }
 
+  const normalizeMatch = (value?: string) => (value || "").toLowerCase().replace(/\s+/g, " ").trim()
+
+  const duplicateReasons = useMemo(() => {
+    const emailCounts = new Map<string, number>()
+    const nameCounts = new Map<string, number>()
+    const identity = (attendee: Attendee) => {
+      const email = normalizeMatch(attendee.email)
+      const name = normalizeMatch(
+        [attendee.personal_name, attendee.middle_name, attendee.last_name].filter(Boolean).join(" ") || attendee.name,
+      )
+      return { email, name }
+    }
+
+    attendees.forEach((attendee) => {
+      const { email, name } = identity(attendee)
+      if (email) emailCounts.set(email, (emailCounts.get(email) || 0) + 1)
+      if (name) nameCounts.set(name, (nameCounts.get(name) || 0) + 1)
+    })
+
+    const reasons = new Map<number, string>()
+    attendees.forEach((attendee) => {
+      const { email, name } = identity(attendee)
+      const parts: string[] = []
+      if (email && (emailCounts.get(email) || 0) > 1) parts.push("same email")
+      if (name && (nameCounts.get(name) || 0) > 1) parts.push("same name")
+      if (parts.length) reasons.set(attendee.id, parts.join(" · "))
+    })
+    return reasons
+  }, [attendees])
+
   // Optimized filtering with useMemo
   const filteredAttendees = useMemo(() => {
-    if (!searchQuery.trim()) return attendees
-
-    const lowerQuery = searchQuery.toLowerCase()
-    return attendees.filter((attendee) => {
+    const lowerQuery = searchQuery.trim().toLowerCase()
+    const list = attendees.filter((attendee) => {
+      if (duplicatesOnly && !duplicateReasons.has(attendee.id)) return false
+      if (!lowerQuery) return true
       const name = attendee.name?.toLowerCase() || ""
       const email = attendee.email?.toLowerCase() || ""
       return name.includes(lowerQuery) || email.includes(lowerQuery)
     })
-  }, [attendees, searchQuery])
+
+    if (!duplicatesOnly) return list
+    return [...list].sort((a, b) => {
+      const emailCompare = normalizeMatch(a.email).localeCompare(normalizeMatch(b.email))
+      if (emailCompare !== 0) return emailCompare
+      return (a.name || "").localeCompare(b.name || "")
+    })
+  }, [attendees, searchQuery, duplicatesOnly, duplicateReasons])
 
   const getStatusDisplay = useCallback((attendee: Attendee, date: string) => {
     const record = attendee.attendance.find((a) => attendanceMatchesDate(a.date, date))
@@ -668,6 +706,21 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
                 className="h-11 rounded-xl border-[#E8EAEB] bg-[#F7FBF8] pl-9 focus-visible:bg-white"
               />
             </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDuplicatesOnly((current) => !current)}
+              className={`h-11 shrink-0 gap-2 rounded-xl px-3 font-semibold ${
+                duplicatesOnly
+                  ? "border-amber-300 bg-amber-100 text-amber-900 hover:bg-amber-100"
+                  : "border-[#E8EAEB] bg-white text-[#1E1E1E] hover:bg-[#F7FBF8]"
+              }`}
+            >
+              <AlertCircle className="h-4 w-4" />
+              Duplicates
+              <span className="rounded-md bg-[#0B1F14] px-1.5 py-0.5 text-[11px] text-white">{duplicateReasons.size}</span>
+            </Button>
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -924,12 +977,17 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
                 {filteredAttendees.map((attendee) => {
                   const exempt = isPaymentExempt(attendee.roles)
                   const selected = selectedIds.includes(attendee.id)
+                  const duplicateReason = duplicateReasons.get(attendee.id)
 
                   return (
                     <tr
                       key={attendee.id}
                       className={`border-b border-[#E8EAEB] transition-colors ${
-                        selected ? "bg-[#00D47E]/10" : "bg-white hover:bg-[#F7FBF8]"
+                        selected
+                          ? "bg-[#00D47E]/10"
+                          : duplicateReason
+                            ? "bg-amber-50/80 hover:bg-amber-50"
+                            : "bg-white hover:bg-[#F7FBF8]"
                       }`}
                     >
                       {quickActionMode && (
@@ -946,12 +1004,18 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
                       <td
                         className={`min-w-[12rem] max-w-[22rem] px-3 py-3 ${
                           quickActionMode ? "" : "sticky left-0 z-10"
-                        } ${selected ? "bg-[#E8F9F0]" : "bg-white"}`}
+                        } ${selected ? "bg-[#E8F9F0]" : duplicateReason ? "bg-amber-50" : "bg-white"}`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-[#1E1E1E]">{attendee.name}</p>
                             <p className="truncate text-xs text-[#8D959D]">{attendee.email}</p>
+                            {duplicateReason && (
+                              <span className="mt-1 flex w-fit items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                <AlertCircle className="h-3 w-3" />
+                                Duplicate · {duplicateReason}
+                              </span>
+                            )}
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {attendee.roles && attendee.roles.length > 0 ? (
                                 attendee.roles.map((role) => (
