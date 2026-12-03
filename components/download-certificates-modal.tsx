@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Search, Download, Loader2, Award, Trophy, CalendarCheck } from "lucide-react"
 import { supabase } from "@/lib/supabase-client"
+import { PDFDocument } from "pdf-lib"
+import JSZip from "jszip"
+import { formatCertificateName } from "@/lib/certificate-name"
 
 type TemplateType = "participation" | "awardee" | "attendance"
 
@@ -45,6 +48,7 @@ interface Attendee {
 
 type PeopleFilter = "everyone" | "attended"
 type DuplicateFilter = "include" | "exclude"
+type DownloadMode = "each" | "zip-one" | "zip-separate"
 
 function hasAttended(attendance: { status?: string }[] | null) {
   return Array.isArray(attendance) && attendance.some((record) => record?.status === "Present")
@@ -118,6 +122,7 @@ export default function DownloadCertificatesModal({
   const [searchQuery, setSearchQuery] = useState("")
   const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("everyone")
   const [duplicateFilter, setDuplicateFilter] = useState<DuplicateFilter>("include")
+  const [downloadMode, setDownloadMode] = useState<DownloadMode>("each")
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
@@ -130,6 +135,7 @@ export default function DownloadCertificatesModal({
       setSearchQuery("")
       setPeopleFilter("everyone")
       setDuplicateFilter("include")
+      setDownloadMode("each")
     }
   }, [open, eventId])
 
@@ -229,6 +235,7 @@ export default function DownloadCertificatesModal({
     setDownloading(true)
     try {
       const selectedAttendees = attendees.filter((a) => selectedIds.has(a.id))
+      const files: { name: string; bytes: ArrayBuffer }[] = []
 
       for (const attendee of selectedAttendees) {
         try {
@@ -246,24 +253,61 @@ export default function DownloadCertificatesModal({
             continue
           }
 
-          const blob = await response.blob()
-          const url = window.URL.createObjectURL(blob)
-          const a = document.createElement("a")
-          a.href = url
-          a.download = `Certificate_${selectedTemplate}_${attendee.personal_name}_${attendee.last_name}.pdf`
-          document.body.appendChild(a)
-          a.click()
-          document.body.removeChild(a)
-          window.URL.revokeObjectURL(url)
-
-          // Small delay between downloads to avoid overwhelming the browser
-          await new Promise((resolve) => setTimeout(resolve, 500))
+          const bytes = await response.arrayBuffer()
+          const formalName = formatCertificateName({
+            firstName: attendee.personal_name,
+            middleName: attendee.middle_name,
+            lastName: attendee.last_name,
+          })
+          files.push({
+            name: `Certificate_${selectedTemplate}_${formalName.replace(/[^\w.-]+/g, "_")}.pdf`,
+            bytes,
+          })
         } catch (error) {
           console.error(`Error downloading certificate for ${attendee.personal_name}:`, error)
         }
       }
 
-      alert(`Successfully downloaded ${selectedIds.size} certificate(s)`)
+      if (files.length === 0) {
+        alert("Failed to download certificates")
+        return
+      }
+
+      const saveFile = (blob: Blob, filename: string) => {
+        const url = window.URL.createObjectURL(blob)
+        const link = document.createElement("a")
+        link.href = url
+        link.download = filename
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        window.URL.revokeObjectURL(url)
+      }
+
+      if (downloadMode === "each") {
+        for (const file of files) {
+          saveFile(new Blob([file.bytes], { type: "application/pdf" }), file.name)
+          await new Promise((resolve) => setTimeout(resolve, 400))
+        }
+      } else {
+        const zip = new JSZip()
+        if (downloadMode === "zip-separate") {
+          files.forEach((file) => zip.file(file.name, file.bytes))
+        } else {
+          const merged = await PDFDocument.create()
+          for (const file of files) {
+            const source = await PDFDocument.load(file.bytes)
+            const pages = await merged.copyPages(source, source.getPageIndices())
+            pages.forEach((page) => merged.addPage(page))
+          }
+          zip.file(`Certificates_${selectedTemplate}.pdf`, await merged.save())
+        }
+        const zipBlob = await zip.generateAsync({ type: "blob" })
+        const stamp = new Date().toISOString().slice(0, 10)
+        saveFile(zipBlob, `${eventName.replace(/[^\w.-]+/g, "_")}_Certificates_${stamp}.zip`)
+      }
+
+      alert(`Successfully downloaded ${files.length} certificate(s)`)
       onClose()
     } catch (error) {
       console.error("Error downloading certificates:", error)
@@ -354,6 +398,28 @@ export default function DownloadCertificatesModal({
                 className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
                   duplicateFilter === value
                     ? "border-amber-300 bg-amber-100 text-amber-950"
+                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {([
+              ["each", "One by one"],
+              ["zip-separate", "Zip, separate PDFs"],
+              ["zip-one", "Zip, one PDF"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={downloading}
+                onClick={() => setDownloadMode(value)}
+                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  downloadMode === value
+                    ? "border-[#017C7C] bg-[#E8F5F5] text-[#017C7C]"
                     : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
                 }`}
               >
