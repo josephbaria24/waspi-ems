@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import fs from "fs/promises";
 import path from "path";
+import { formatCertificateName } from "@/lib/certificate-name";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -208,7 +209,11 @@ export async function POST(req: Request) {
     }
 
     const event = attendee.events;
-    const fullName = `${attendee.personal_name} ${attendee.last_name}`;
+    const fullName = formatCertificateName({
+      firstName: attendee.personal_name,
+      middleName: attendee.middle_name,
+      lastName: attendee.last_name,
+    });
     const eventDate = formatEventDate(event.start_date, event.end_date);
 
     console.log(`Generating certificate for: ${fullName}, Event ID: ${event.id}`);

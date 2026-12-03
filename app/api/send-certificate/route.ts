@@ -7,6 +7,7 @@ import fs from "fs/promises";
 import path from "path";
 import { renderEmailTemplate } from "@/lib/email-templates";
 import { loadEventEmailTemplate } from "@/lib/load-event-email-template";
+import { formatCertificateName } from "@/lib/certificate-name";
 import { buildEventBannerMail } from "@/lib/event-banner-mail";
 import { markAttendeeEmailStatus } from "@/lib/email-status";
 
@@ -275,7 +276,11 @@ export async function POST(req: Request) {
     }
 
     const event = attendee.events;
-    const fullName = `${attendee.personal_name} ${attendee.last_name}`;
+    const fullName = formatCertificateName({
+      firstName: attendee.personal_name,
+      middleName: attendee.middle_name,
+      lastName: attendee.last_name,
+    });
     const eventDate = formatEventDate(event.start_date, event.end_date);
 
     console.log(`Generating certificate for: ${fullName}, Event ID: ${event.id}`);
@@ -297,7 +302,7 @@ export async function POST(req: Request) {
 
     const banner = await buildEventBannerMail(event.feature_image);
     const rendered = renderEmailTemplate(emailTemplate, {
-      name: `${attendee.personal_name} ${attendee.last_name}`,
+      name: fullName,
       first_name: attendee.personal_name || "",
       event_name: event.name,
       venue: event.venue || "",
