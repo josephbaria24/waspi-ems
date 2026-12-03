@@ -44,9 +44,58 @@ interface Attendee {
 }
 
 type PeopleFilter = "everyone" | "attended"
+type DuplicateFilter = "include" | "exclude"
 
 function hasAttended(attendance: { status?: string }[] | null) {
   return Array.isArray(attendance) && attendance.some((record) => record?.status === "Present")
+}
+
+function normalizeMatch(value?: string | null) {
+  return String(value || "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+function excludeDuplicateAttendees(list: Attendee[]) {
+  const parent = new Map<number, number>()
+  const find = (id: number): number => {
+    const current = parent.get(id) ?? id
+    if (current === id) return id
+    const root = find(current)
+    parent.set(id, root)
+    return root
+  }
+  const unite = (a: number, b: number) => {
+    const rootA = find(a)
+    const rootB = find(b)
+    if (rootA !== rootB) parent.set(rootB, rootA)
+  }
+
+  list.forEach((attendee) => parent.set(attendee.id, attendee.id))
+  const emailOwner = new Map<string, number>()
+  const nameOwner = new Map<string, number>()
+
+  list.forEach((attendee) => {
+    const email = normalizeMatch(attendee.email)
+    const name = normalizeMatch([attendee.personal_name, attendee.middle_name, attendee.last_name].filter(Boolean).join(" "))
+    if (email) {
+      const previous = emailOwner.get(email)
+      if (previous) unite(previous, attendee.id)
+      else emailOwner.set(email, attendee.id)
+    }
+    if (name) {
+      const previous = nameOwner.get(name)
+      if (previous) unite(previous, attendee.id)
+      else nameOwner.set(name, attendee.id)
+    }
+  })
+
+  const kept = new Map<number, Attendee>()
+  list.forEach((attendee) => {
+    const root = find(attendee.id)
+    const current = kept.get(root)
+    if (!current || attendee.id < current.id) kept.set(root, attendee)
+  })
+
+  return [...kept.values()]
 }
 
 interface DownloadCertificatesModalProps {
@@ -68,6 +117,7 @@ export default function DownloadCertificatesModal({
   const [availableTemplates, setAvailableTemplates] = useState<Set<TemplateType>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
   const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("everyone")
+  const [duplicateFilter, setDuplicateFilter] = useState<DuplicateFilter>("include")
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
@@ -79,6 +129,7 @@ export default function DownloadCertificatesModal({
       setSelectedIds(new Set())
       setSearchQuery("")
       setPeopleFilter("everyone")
+      setDuplicateFilter("include")
     }
   }, [open, eventId])
 
@@ -128,14 +179,15 @@ export default function DownloadCertificatesModal({
   // Filter attendees based on search
   const filteredAttendees = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    return attendees.filter((attendee) => {
-      if (peopleFilter === "attended" && !hasAttended(attendee.attendance)) return false
-      if (!query) return true
+    const scoped = attendees.filter((attendee) => peopleFilter !== "attended" || hasAttended(attendee.attendance))
+    const unique = duplicateFilter === "exclude" ? excludeDuplicateAttendees(scoped) : scoped
+    if (!query) return unique
+    return unique.filter((attendee) => {
       const fullName = `${attendee.personal_name} ${attendee.middle_name || ""} ${attendee.last_name}`.toLowerCase()
       const email = attendee.email?.toLowerCase() || ""
       return fullName.includes(query) || email.includes(query)
     })
-  }, [attendees, searchQuery, peopleFilter])
+  }, [attendees, searchQuery, peopleFilter, duplicateFilter])
 
   // Check if all filtered attendees are selected
   const allSelected = filteredAttendees.length > 0 &&
@@ -282,6 +334,26 @@ export default function DownloadCertificatesModal({
                 className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
                   peopleFilter === value
                     ? "border-[#00D47E] bg-[#00D47E]/15 text-[#0B1F14]"
+                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ["include", "Include duplicates"],
+              ["exclude", "Exclude duplicates"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setDuplicateFilter(value)}
+                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  duplicateFilter === value
+                    ? "border-amber-300 bg-amber-100 text-amber-950"
                     : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
                 }`}
               >
