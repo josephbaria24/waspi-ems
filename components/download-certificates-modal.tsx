@@ -40,6 +40,13 @@ interface Attendee {
   email: string
   reference_id: string
   hasevaluation: boolean
+  attendance: { status?: string }[] | null
+}
+
+type PeopleFilter = "everyone" | "attended"
+
+function hasAttended(attendance: { status?: string }[] | null) {
+  return Array.isArray(attendance) && attendance.some((record) => record?.status === "Present")
 }
 
 interface DownloadCertificatesModalProps {
@@ -60,6 +67,7 @@ export default function DownloadCertificatesModal({
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateType>("participation")
   const [availableTemplates, setAvailableTemplates] = useState<Set<TemplateType>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
+  const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("everyone")
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
@@ -70,6 +78,7 @@ export default function DownloadCertificatesModal({
       fetchAttendees()
       setSelectedIds(new Set())
       setSearchQuery("")
+      setPeopleFilter("everyone")
     }
   }, [open, eventId])
 
@@ -102,7 +111,7 @@ export default function DownloadCertificatesModal({
     try {
       const { data, error } = await supabase
         .from("attendees")
-        .select("id, personal_name, middle_name, last_name, email, reference_id, hasevaluation")
+        .select("id, personal_name, middle_name, last_name, email, reference_id, hasevaluation, attendance")
         .eq("event_id", eventId)
         .order("last_name", { ascending: true })
 
@@ -118,15 +127,15 @@ export default function DownloadCertificatesModal({
 
   // Filter attendees based on search
   const filteredAttendees = useMemo(() => {
-    if (!searchQuery.trim()) return attendees
-
-    const query = searchQuery.toLowerCase()
+    const query = searchQuery.trim().toLowerCase()
     return attendees.filter((attendee) => {
+      if (peopleFilter === "attended" && !hasAttended(attendee.attendance)) return false
+      if (!query) return true
       const fullName = `${attendee.personal_name} ${attendee.middle_name || ""} ${attendee.last_name}`.toLowerCase()
       const email = attendee.email?.toLowerCase() || ""
       return fullName.includes(query) || email.includes(query)
     })
-  }, [attendees, searchQuery])
+  }, [attendees, searchQuery, peopleFilter])
 
   // Check if all filtered attendees are selected
   const allSelected = filteredAttendees.length > 0 &&
@@ -261,6 +270,26 @@ export default function DownloadCertificatesModal({
             />
           </div>
 
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ["everyone", "Everyone"],
+              ["attended", "Attended"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setPeopleFilter(value)}
+                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                  peopleFilter === value
+                    ? "border-[#00D47E] bg-[#00D47E]/15 text-[#0B1F14]"
+                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* Select All */}
           {filteredAttendees.length > 0 && (
             <div className="flex items-center space-x-2 pb-2 border-b">
@@ -286,7 +315,11 @@ export default function DownloadCertificatesModal({
               </div>
             ) : filteredAttendees.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
-                {searchQuery ? "No attendees found matching your search" : "No attendees with completed evaluations"}
+                {searchQuery
+                  ? "No attendees found matching your search"
+                  : peopleFilter === "attended"
+                    ? "No one is marked present yet"
+                    : "No attendees found"}
               </div>
             ) : (
               filteredAttendees.map((attendee) => (

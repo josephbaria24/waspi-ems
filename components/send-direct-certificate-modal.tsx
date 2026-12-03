@@ -34,6 +34,12 @@ interface SendDirectCertificateModalProps {
   onClose: () => void
 }
 
+type PeopleFilter = "everyone" | "attended"
+
+function hasAttended(attendance: { status?: string }[] | null) {
+  return Array.isArray(attendance) && attendance.some((record) => record?.status === "Present")
+}
+
 type TemplateType = "participation" | "awardee" | "attendance"
 
 const TEMPLATE_TYPES: { value: TemplateType; label: string; icon: any; description: string }[] = [
@@ -76,6 +82,7 @@ export default function SendDirectCertificateModal({
   const [attendees, setAttendees] = useState<Attendee[]>([])
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [searchQuery, setSearchQuery] = useState("")
+  const [peopleFilter, setPeopleFilter] = useState<PeopleFilter>("everyone")
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendProgress, setSendProgress] = useState({ current: 0, total: 0 })
@@ -89,6 +96,7 @@ export default function SendDirectCertificateModal({
       fetchAttendees()
       setSelectedIds(new Set())
       setSearchQuery("")
+      setPeopleFilter("everyone")
       setShowResults(false)
       setSendResults([])
     }
@@ -156,15 +164,15 @@ export default function SendDirectCertificateModal({
 
   // Filter attendees based on search
   const filteredAttendees = useMemo(() => {
-    if (!searchQuery.trim()) return attendees
-
-    const query = searchQuery.toLowerCase()
+    const query = searchQuery.trim().toLowerCase()
     return attendees.filter((attendee) => {
+      if (peopleFilter === "attended" && !hasAttended(attendee.attendance)) return false
+      if (!query) return true
       const fullName = `${attendee.personal_name} ${attendee.middle_name || ""} ${attendee.last_name}`.toLowerCase()
       const email = attendee.email?.toLowerCase() || ""
       return fullName.includes(query) || email.includes(query)
     })
-  }, [attendees, searchQuery])
+  }, [attendees, searchQuery, peopleFilter])
 
   // Check if all filtered attendees are selected
   const allSelected = filteredAttendees.length > 0 && 
@@ -378,6 +386,27 @@ export default function SendDirectCertificateModal({
                   className="pl-9"
                   disabled={sending}
                 />
+              </div>
+
+              <div className="mb-3 grid grid-cols-2 gap-2">
+                {([
+                  ["everyone", "Everyone"],
+                  ["attended", "Attended"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => setPeopleFilter(value)}
+                    className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
+                      peopleFilter === value
+                        ? "border-[#00D47E] bg-[#00D47E]/15 text-[#0B1F14]"
+                        : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
               {/* Select All */}
