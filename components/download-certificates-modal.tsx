@@ -354,96 +354,86 @@ export default function DownloadCertificatesModal({
           })}
         </div>
 
-        <div className="space-y-4 flex-1 overflow-hidden flex flex-col">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by name or email..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
-            />
-          </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="rounded-2xl border border-[#E8EAEB] bg-[#F7FBF8] p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[180px] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8D959D]" />
+                <Input
+                  placeholder="Search name or email"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-9 rounded-full border-[#E8EAEB] bg-white pl-9 text-sm"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              ["everyone", "Everyone"],
-              ["attended", "Attended"],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setPeopleFilter(value)}
-                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                  peopleFilter === value
-                    ? "border-[#00D47E] bg-[#00D47E]/15 text-[#0B1F14]"
-                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+              <div className="inline-flex items-center gap-1 rounded-full bg-white p-1 ring-1 ring-[#E8EAEB]">
+                {([
+                  ["everyone", "Everyone"],
+                  ["attended", "Attended"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setPeopleFilter(value)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      peopleFilter === value ? "bg-[#0B1F14] text-white" : "text-[#5c656c] hover:bg-[#F7FBF8]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              ["include", "Include duplicates"],
-              ["exclude", "Exclude duplicates"],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setDuplicateFilter(value)}
-                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                  duplicateFilter === value
-                    ? "border-amber-300 bg-amber-100 text-amber-950"
-                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {([
-              ["each", "One by one"],
-              ["zip-separate", "Zip, separate PDFs"],
-              ["zip-one", "Zip, one PDF"],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                disabled={downloading}
-                onClick={() => setDownloadMode(value)}
-                className={`rounded-xl border px-3 py-2 text-sm font-semibold ${
-                  downloadMode === value
-                    ? "border-[#017C7C] bg-[#E8F5F5] text-[#017C7C]"
-                    : "border-[#E8EAEB] bg-white text-[#1E1E1E]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Select All */}
-          {filteredAttendees.length > 0 && (
-            <div className="flex items-center space-x-2 pb-2 border-b">
-              <Checkbox
-                id="select-all"
-                checked={allSelected}
-                onCheckedChange={toggleSelectAll}
-              />
-              <label
-                htmlFor="select-all"
-                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-              >
-                Select All ({selectedIds.size} selected)
-              </label>
+              <div className="inline-flex items-center gap-1 rounded-full bg-white p-1 ring-1 ring-[#E8EAEB]">
+                {([
+                  ["include", "With duplicates"],
+                  ["exclude", "Unique only"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setDuplicateFilter(value)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                      duplicateFilter === value ? "bg-[#0B1F14] text-white" : "text-[#5c656c] hover:bg-[#F7FBF8]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-full bg-white p-1 ring-1 ring-[#E8EAEB]">
+                {([
+                  ["each", "One by one"],
+                  ["zip-separate", "Zip · separate"],
+                  ["zip-one", "Zip · one PDF"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={downloading}
+                    onClick={() => setDownloadMode(value)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold disabled:opacity-50 ${
+                      downloadMode === value ? "bg-[#017C7C] text-white" : "text-[#5c656c] hover:bg-[#F7FBF8]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {filteredAttendees.length > 0 && (
+                <label className="inline-flex cursor-pointer items-center gap-2 pr-1 text-xs font-semibold text-[#1E1E1E]">
+                  <Checkbox id="select-all" checked={allSelected} onCheckedChange={toggleSelectAll} />
+                  Select all
+                  <span className="font-medium text-[#8D959D]">{selectedIds.size}</span>
+                </label>
+              )}
+            </div>
+          </div>
 
           {/* Attendees List */}
           <div className="flex-1 overflow-y-auto space-y-2">
