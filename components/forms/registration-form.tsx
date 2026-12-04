@@ -149,6 +149,15 @@ export function RegistrationForm({ onSuccess }: RegistrationFormProps) {
     const newErrors: Record<string, boolean> = {};
 
     if (step === 1) {
+      if (!formData.membershipType) {
+        toast({
+          title: "Selection Required",
+          description: "Please select a membership type.",
+          variant: "destructive",
+        });
+        return false;
+      }
+    } else if (step === 2) {
       const requiredFields = [
         "firstName", "lastName", "email", "phone", "dateOfBirth",
         "password", "confirmPassword", "address", "city", "zipCode"
@@ -185,15 +194,6 @@ export function RegistrationForm({ onSuccess }: RegistrationFormProps) {
         toast({
           title: "Weak Password",
           description: "Password must be at least 6 characters long.",
-          variant: "destructive",
-        });
-        return false;
-      }
-    } else if (step === 2) {
-      if (!formData.membershipType) {
-        toast({
-          title: "Selection Required",
-          description: "Please select a membership type.",
           variant: "destructive",
         });
         return false;
@@ -412,14 +412,59 @@ export function RegistrationForm({ onSuccess }: RegistrationFormProps) {
             onFinalStepCompleted={() => handleSubmit()}
             backButtonText="Previous"
             nextButtonText="Next Step"
-            stepLabels={["Personal", "Membership", "Payment", "Confirm"]}
+            stepLabels={["Membership", "Personal", "Payment", "Confirm"]}
             nextButtonProps={{ disabled: isLoading }}
             backButtonProps={{ disabled: isLoading }}
             stepContainerClassName="!px-0"
             contentClassName="!px-0"
             footerClassName="!px-0"
           >
-            {/* Step 1: Personal Information */}
+            {/* Step 1: Membership Selection */}
+            <Step>
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <StepHeading
+                    icon={BadgeCheck}
+                    title="Select membership"
+                    description="Choose the plan that best fits your profile."
+                    tint="bg-sky-50 text-sky-700"
+                  />
+                  <div className="mt-4 grid grid-cols-1 items-start justify-items-stretch gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+                    {membershipSettings.plans.map((type) => (
+                      <MembershipCard3D
+                        key={type.id}
+                        type={type.id}
+                        name={type.name}
+                        price={`${formatPeso(type.price)}/year`}
+                        selected={formData.membershipType === type.id}
+                        onSelect={() =>
+                          handleSelectChange("membershipType", type.id)
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[#E8EAEB] bg-white p-4">
+                  <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#1E1E1E]">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#00D47E]/15 text-[#0B1F14]">
+                      <BadgeCheck className="h-4 w-4" />
+                    </span>
+                    {selectedPlan.name} benefits
+                  </p>
+                  <ul className="space-y-2 text-sm text-[#1E1E1E]">
+                    {selectedPlan.benefits.map((benefit) => (
+                      <li key={benefit} className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00D47E]" />
+                        {benefit}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </Step>
+
+            {/* Step 2: Personal Information */}
             <Step>
               <div className="space-y-4">
                 <StepHeading
@@ -624,51 +669,6 @@ export function RegistrationForm({ onSuccess }: RegistrationFormProps) {
                       />
                     </div>
                   </div>
-                </div>
-              </div>
-            </Step>
-
-            {/* Step 2: Membership Selection */}
-            <Step>
-              <div className="space-y-5">
-                <div className="space-y-2">
-                  <StepHeading
-                    icon={BadgeCheck}
-                    title="Select membership"
-                    description="Choose the plan that best fits your profile."
-                    tint="bg-sky-50 text-sky-700"
-                  />
-                  <div className="mt-4 grid grid-cols-1 items-start justify-items-stretch gap-3 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-                    {membershipSettings.plans.map((type) => (
-                      <MembershipCard3D
-                        key={type.id}
-                        type={type.id}
-                        name={type.name}
-                        price={`${formatPeso(type.price)}/year`}
-                        selected={formData.membershipType === type.id}
-                        onSelect={() =>
-                          handleSelectChange("membershipType", type.id)
-                        }
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-2xl border border-[#E8EAEB] bg-white p-4">
-                  <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#1E1E1E]">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#00D47E]/15 text-[#0B1F14]">
-                      <BadgeCheck className="h-4 w-4" />
-                    </span>
-                    {selectedPlan.name} benefits
-                  </p>
-                  <ul className="space-y-2 text-sm text-[#1E1E1E]">
-                    {selectedPlan.benefits.map((benefit) => (
-                      <li key={benefit} className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#00D47E]" />
-                        {benefit}
-                      </li>
-                    ))}
-                  </ul>
                 </div>
               </div>
             </Step>

@@ -29,7 +29,7 @@ interface Attendee {
   hassentevaluation: boolean
   payment_status?: string
   roles?: string[]
-  attendance?: Record<string, boolean> | null
+  attendance?: { date?: number; status?: string }[] | Record<string, boolean> | null
   email_status?: EmailStatus | null
 }
 
@@ -44,6 +44,7 @@ export default function SendEvaluationsModal({
   const [loading, setLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
+  const [attendedOnly, setAttendedOnly] = useState(false)
   const [result, setResult] = useState<SendResult | null>(null)
   const [showOnlyAttendees, setShowOnlyAttendees] = useState(false)
 
@@ -76,17 +77,30 @@ export default function SendEvaluationsModal({
     }
     fetchAttendees()
     setResult(null)
+    setAttendedOnly(false)
   }, [eventId, open, supabase])
 
   // Helper for days present
-  const countDaysPresent = (attendance: Record<string, boolean> | null | undefined) => {
+  const countDaysPresent = (attendance: Attendee["attendance"]) => {
     if (!attendance) return 0
+    if (Array.isArray(attendance)) {
+      return attendance.filter((record) => record?.status === "Present").length
+    }
     return Object.values(attendance).filter(Boolean).length
+  }
+
+  const wasPresent = (attendance: Attendee["attendance"]) => {
+    if (!attendance) return false
+    if (Array.isArray(attendance)) {
+      return attendance.some((record) => record && typeof record === "object" && (record as { status?: string }).status === "Present")
+    }
+    return Object.values(attendance).some(Boolean)
   }
 
   // Filter logic
   const filteredAttendees = attendees
     .filter(a => {
+      if (attendedOnly && !wasPresent(a.attendance)) return false
       const fullName = `${a.last_name || ""}, ${a.personal_name || ""}`.toLowerCase()
       const email = (a.email || "").toLowerCase()
       const query = searchQuery.toLowerCase()
@@ -262,15 +276,33 @@ export default function SendEvaluationsModal({
         ) : (
           // ✅ Main Table View
           <div className="flex flex-col h-full min-h-0 bg-white">
-            <div className="mb-4">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
               <Input
                 type="text"
                 placeholder="Search by name or email..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full"
+                className="min-w-[180px] flex-1"
                 disabled={sending}
               />
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#F7FBF8] p-1 ring-1 ring-[#E8EAEB]">
+                {([
+                  [false, "Everyone"],
+                  [true, "Attended"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={sending}
+                    onClick={() => setAttendedOnly(value)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      attendedOnly === value ? "bg-[#0B1F14] text-white" : "text-[#5c656c]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex items-center gap-2 border-b pb-3 mb-2 border-gray-200">
