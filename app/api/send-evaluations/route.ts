@@ -82,31 +82,11 @@ export async function POST(req: Request) {
     for (const attendee of attendees) {
       const fullName = `${attendee.personal_name} ${attendee.last_name}`
 
-      // Validate email
-      if (!attendee.email) {
-        failed.push({
-          id: attendee.id,
-          name: fullName,
-          email: attendee.email || "N/A",
-          error: "Email address is missing",
-        })
+      if (!attendee.email?.trim() || !isValidEmail(attendee.email.trim())) {
         continue
       }
 
       const cleanEmail = attendee.email.trim()
-      if (!isValidEmail(cleanEmail)) {
-        let errorMsg = "Invalid email format"
-        if (attendee.email.includes(" ")) {
-          errorMsg = "Email contains spaces"
-        }
-        failed.push({
-          id: attendee.id,
-          name: fullName,
-          email: attendee.email,
-          error: errorMsg,
-        })
-        continue
-      }
 
       try {
         const evalLink = `${baseUrl}/evaluation/${encodeURIComponent(attendee.reference_id)}`

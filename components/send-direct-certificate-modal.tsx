@@ -131,21 +131,12 @@ export default function SendDirectCertificateModal({
   const fetchAttendees = async () => {
     setLoading(true)
     try {
-      const columns = "id, personal_name, middle_name, last_name, email, reference_id, roles, attendance, hassentevaluation, email_status"
+      const columns = "id, personal_name, middle_name, last_name, email, reference_id, roles, attendance, hassentevaluation"
       let { data, error } = await supabase
         .from("attendees")
         .select(columns)
         .eq("event_id", eventId)
         .order("last_name", { ascending: true })
-      if (error) {
-        const retry = await supabase
-          .from("attendees")
-          .select("id, personal_name, middle_name, last_name, email, reference_id, roles, attendance")
-          .eq("event_id", eventId)
-          .order("last_name", { ascending: true })
-        data = retry.data
-        error = retry.error
-      }
 
       if (error) throw error
       const local = readLocalEmailStatus()
@@ -244,7 +235,13 @@ export default function SendDirectCertificateModal({
       return
     }
 
-    const selectedAttendees = attendees.filter((a) => selectedIds.has(a.id))
+    const selectedAttendees = attendees.filter(
+      (attendee) => selectedIds.has(attendee.id) && String(attendee.email || "").trim().includes("@"),
+    )
+    if (!selectedAttendees.length) {
+      alert("None of the selected participants have an email address.")
+      return
+    }
     const templateType = selectedTemplate
     onClose()
     beginSendJob("Send certificates", selectedAttendees.length)
@@ -261,13 +258,19 @@ export default function SendDirectCertificateModal({
               templateType,
             }),
           })
-          const data = await response.json()
+          const data = await response.json().catch(() => ({}))
+          if (data.skipped) continue
           ok = response.ok && data.success
           if (ok) rememberEmailStatus([attendee.id], { direct_certificate: true })
-        } catch {
+          else tickSendJob(false, data.error || data.details || `Request failed (${response.status})`)
+        } catch (error) {
           ok = false
+          tickSendJob(false, error instanceof Error ? error.message : "Network error")
         }
-        tickSendJob(ok)
+        if (ok) tickSendJob(true)
+        if (attendee !== selectedAttendees[selectedAttendees.length - 1]) {
+          await new Promise((resolve) => setTimeout(resolve, 1200))
+        }
       }
       finishSendJob()
     })()

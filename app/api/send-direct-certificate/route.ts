@@ -239,10 +239,7 @@ export async function POST(req: Request) {
 
     const email = attendee.email?.trim();
     if (!email || !isValidEmail(email)) {
-      return NextResponse.json(
-        { error: "Invalid email address" },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: true, skipped: true })
     }
 
     const event = attendee.events;

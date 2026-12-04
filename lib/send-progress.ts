@@ -5,6 +5,7 @@ export type SendJob = {
   sent: number
   failed: number
   done: boolean
+  lastError: string
 }
 
 let job: SendJob | null = null
@@ -28,17 +29,18 @@ export function isSendJobRunning() {
 }
 
 export function beginSendJob(title: string, total: number) {
-  job = { title, current: 0, total, sent: 0, failed: 0, done: false }
+  job = { title, current: 0, total, sent: 0, failed: 0, done: false, lastError: "" }
   emit()
 }
 
-export function tickSendJob(sentOk: boolean) {
+export function tickSendJob(sentOk: boolean, message?: string) {
   if (!job || job.done) return
   job = {
     ...job,
     current: job.current + 1,
     sent: job.sent + (sentOk ? 1 : 0),
     failed: job.failed + (sentOk ? 0 : 1),
+    lastError: sentOk ? job.lastError : message || job.lastError,
   }
   emit()
 }

@@ -55,15 +55,18 @@ export function emailStatusTags(status?: EmailStatus | null, evaluated?: boolean
 
 type StatusRow = { id: number; email_status?: EmailStatus | null }
 
+let emailStatusColumnMissing = false
+
 export async function markAttendeeEmailStatus(client: any, ids: number[], key: EmailStatusKey) {
+  if (emailStatusColumnMissing) return
   const unique = [...new Set(ids.filter((id) => Number.isFinite(id)))]
   if (!unique.length) return
 
   const { data, error } = await client.from("attendees").select("id, email_status").in("id", unique)
   if (error) {
+    emailStatusColumnMissing = true
     console.error(
-      "Could not save email tag. Run: alter table attendees add column if not exists email_status jsonb default '{}'::jsonb;",
-      error.message,
+      "Email tags are kept in this browser only. Add the column with: alter table attendees add column if not exists email_status jsonb default '{}'::jsonb;",
     )
     return
   }

@@ -23,6 +23,9 @@ export function SendProgressFloat() {
               ? `${job.sent} sent${job.failed ? `, ${job.failed} failed` : ""}`
               : `Sending ${job.current} of ${job.total}`}
           </p>
+          {job.lastError && (
+            <p className="mt-1 line-clamp-3 text-xs leading-5 text-red-700">{job.lastError}</p>
+          )}
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#E8EAEB]">
             <div className="h-full rounded-full bg-[#00D47E] transition-all" style={{ width: `${percent}%` }} />
           </div>

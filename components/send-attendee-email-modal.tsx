@@ -60,20 +60,12 @@ export default function SendAttendeeEmailModal({
     setResult(null)
     const load = async () => {
       setLoading(true)
-      const columns = "id, personal_name, middle_name, last_name, email, hassentevaluation, email_status"
+      const columns = "id, personal_name, middle_name, last_name, email, hassentevaluation"
       let { data, error } = await supabase
         .from("attendees")
         .select(columns)
         .eq("event_id", eventId)
         .order("last_name", { ascending: true })
-      if (error) {
-        const retry = await supabase
-          .from("attendees")
-          .select("id, personal_name, middle_name, last_name, email, hassentevaluation")
-          .eq("event_id", eventId)
-          .order("last_name", { ascending: true })
-        data = retry.data
-      }
       const local = readLocalEmailStatus()
       if (data) {
         setAttendees(
@@ -115,12 +107,19 @@ export default function SendAttendeeEmailModal({
 
   const send = () => {
     if (selectedIds.size === 0 || sending) return
+    const recipients = attendees.filter(
+      (attendee) => selectedIds.has(attendee.id) && String(attendee.email || "").trim().includes("@"),
+    )
+    if (!recipients.length) {
+      alert("None of the selected participants have an email address.")
+      return
+    }
     if (isSendJobRunning()) {
       alert("An email send is already in progress.")
       return
     }
 
-    const ids = Array.from(selectedIds)
+    const ids = recipients.map((attendee) => attendee.id)
     const patch: EmailStatus = kind === "qr" ? { qr: true, qr_resent: true } : { event_info: true }
     const jobTitle = title
     onClose()
@@ -135,13 +134,16 @@ export default function SendAttendeeEmailModal({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ eventId, attendeeIds: [id], kind }),
           })
-          const data = await response.json()
+          const data = await response.json().catch(() => ({}))
           ok = response.ok && (data.result?.successful?.length || 0) > 0
           if (ok) rememberEmailStatus([id], patch)
-        } catch {
+          else tickSendJob(false, data.result?.failed?.[0]?.error || data.error || `Request failed (${response.status})`)
+        } catch (error) {
           ok = false
+          tickSendJob(false, error instanceof Error ? error.message : "Network error")
         }
-        tickSendJob(ok)
+        if (ok) tickSendJob(true)
+        if (ids[ids.length - 1] !== id) await new Promise((resolve) => setTimeout(resolve, 1200))
       }
       finishSendJob()
     })()

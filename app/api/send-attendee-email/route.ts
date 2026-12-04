@@ -82,12 +82,6 @@ export async function POST(req: Request) {
       const cleanEmail = String(attendee.email || "").trim()
 
       if (!isValidEmail(cleanEmail)) {
-        failed.push({
-          id: attendee.id,
-          name: fullName,
-          email: attendee.email || "N/A",
-          error: attendee.email ? "Invalid email format" : "Email address is missing",
-        })
         continue
       }
 
