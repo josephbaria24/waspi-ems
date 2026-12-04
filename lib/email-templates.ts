@@ -294,7 +294,7 @@ export function renderEmailBlocksHtml(
 ) {
   const logoUrl =
     options?.logoUrl ||
-    (options?.preview ? "/waspi-logo.png" : "https://waspi.ph/wp-content/uploads/2024/09/cropped-WASPI-Logo-Header-2024-515x84.png")
+    (options?.preview ? "/logo.png" : "https://www.waspi.ph/logo.png")
 
   const parts = blocks.map((blockItem) => {
     const text = fillTemplate(blockItem.text || "", vars)
@@ -305,7 +305,7 @@ export function renderEmailBlocksHtml(
       case "logo":
         return `
           <div style="text-align:center;padding:4px 0 18px;">
-            <img src="${logoUrl}" alt="WASPI" style="max-height:52px;width:auto;border:0;" />
+            <img src="${logoUrl}" alt="WASPI" width="160" style="display:block;margin:0 auto;max-width:160px;height:auto;border:0;" />
           </div>`
       case "heading":
         return `<h1 style="margin:0 0 10px;color:#0B1F14;font-size:26px;line-height:1.25;font-weight:700;">${text}</h1>`
@@ -354,7 +354,7 @@ export function renderEmailBlocksHtml(
   })
 
   const banner = options?.bannerSrc
-    ? `<img src="${escapeHtml(options.bannerSrc)}" alt="Event banner" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;" />`
+    ? `<img src="${escapeHtml(options.bannerSrc)}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;" />`
     : ""
 
   return `
