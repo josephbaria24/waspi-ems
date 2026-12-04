@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
-import { Loader2 } from "lucide-react"
+import { Loader2, CheckCircle2, Mail } from "lucide-react"
 
 const ratingQuestions = [
   "The session delivered the information I expected to receive.",
@@ -35,6 +35,8 @@ export default function EvaluationPage() {
   const [event, setEvent] = useState<any>(null)
   const [error, setError] = useState("")
   const [submitted, setSubmitted] = useState(false)
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false)
+  const [certificateNote, setCertificateNote] = useState("")
 
   // Form state
   const [overallRating, setOverallRating] = useState("")
@@ -67,7 +69,9 @@ export default function EvaluationPage() {
         }
 
         if (attendeeData.hasevaluation) {
-          setError("You have already submitted an evaluation for this event. Thank you!")
+          setAttendee(attendeeData)
+          setEvent(attendeeData.events)
+          setAlreadySubmitted(true)
           setLoading(false)
           return
         }
@@ -171,10 +175,80 @@ export default function EvaluationPage() {
     }
   }
 
+  const requestCertificateAgain = async () => {
+    setSendingCertificate(true)
+    setCertificateNote("")
+    try {
+      const response = await fetch("/api/send-certificate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ referenceId }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || data.success === false) {
+        setCertificateNote(data.error || "We couldn't send the certificate. Please try again.")
+        return
+      }
+      setCertificateNote("Sent. Please check your inbox and spam folder.")
+    } catch {
+      setCertificateNote("We couldn't send the certificate. Please try again.")
+    } finally {
+      setSendingCertificate(false)
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-blue-100 to-blue-200 flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+      </div>
+    )
+  }
+
+  if (alreadySubmitted) {
+    const attendeeName = [attendee?.personal_name, attendee?.last_name].filter(Boolean).join(" ")
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F7FBF8] p-4">
+        <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-[#E8EAEB] bg-white shadow-sm">
+          <div className="bg-[#0B1F14] px-6 py-8 text-white sm:px-8">
+            <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#00D47E] text-[#0B1F14]">
+              <CheckCircle2 className="h-6 w-6" />
+            </span>
+            <h1 className="mt-4 text-2xl font-semibold">Evaluation already submitted</h1>
+            <p className="mt-2 text-sm leading-6 text-white/75">
+              {attendeeName ? `${attendeeName}, your` : "Your"} responses for {event?.name || "this event"} are already on file. Thank you.
+            </p>
+          </div>
+          <div className="space-y-4 px-6 py-6 sm:px-8">
+            <p className="text-sm leading-6 text-[#3d4742]">Didn't receive your certificate?</p>
+            <Button
+              type="button"
+              onClick={requestCertificateAgain}
+              disabled={sendingCertificate}
+              className="h-11 rounded-full bg-[#00D47E] px-5 font-semibold text-[#0B1F14] hover:bg-[#00c174]"
+            >
+              {sendingCertificate ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending certificate...
+                </>
+              ) : (
+                <>
+                  <Mail className="mr-2 h-4 w-4" />
+                  Request again
+                </>
+              )}
+            </Button>
+            {certificateNote && (
+              <p className={`text-sm ${certificateNote.startsWith("Sent") ? "text-emerald-700" : "text-red-700"}`}>
+                {certificateNote}
+              </p>
+            )}
+            {attendee?.email && (
+              <p className="text-xs text-[#8D959D]">We'll send it to {attendee.email}.</p>
+            )}
+          </div>
+        </div>
       </div>
     )
   }
