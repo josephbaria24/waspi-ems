@@ -1,6 +1,6 @@
 //app/api/send-direct-certificate/route.ts
 import { NextResponse } from "next/server";
-import nodemailer from "nodemailer";
+import { createMailer, mailFrom } from "@/lib/mailer";
 import { createClient } from "@supabase/supabase-js";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import fs from "fs/promises";
@@ -16,15 +16,7 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.hostinger.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: "no-reply@waspi.ph",
-    pass: "@Notsotrickypassword123",
-  },
-});
+const transporter = createMailer();
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -279,7 +271,7 @@ export async function POST(req: Request) {
     }, { bannerSrc: banner?.src });
 
     const mailOptions = {
-      from: `"${rendered.fromName}" <no-reply@waspi.ph>`,
+      from: mailFrom(rendered.fromName),
       to: email,
       subject: rendered.subject,
       html: rendered.html,

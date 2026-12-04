@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 import { createClient } from "@supabase/supabase-js"
 import { attendeeDisplayName, buildAttendeeQrValue } from "@/lib/attendee-qr"
 import { buildAttendeeQrMail } from "@/lib/attendee-qr-mail"
@@ -14,15 +14,7 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
 )
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.hostinger.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: "no-reply@waspi.ph",
-    pass: "@Notsotrickypassword123",
-  },
-})
+const transporter = createMailer()
 
 function isValidEmail(email: string) {
   const trimmed = email.trim()
@@ -116,7 +108,7 @@ export async function POST(req: Request) {
         )
 
         await transporter.sendMail({
-          from: `"${rendered.fromName}" <no-reply@waspi.ph>`,
+          from: mailFrom(rendered.fromName),
           to: cleanEmail,
           subject: rendered.subject,
           html: rendered.html,

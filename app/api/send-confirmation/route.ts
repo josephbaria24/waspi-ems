@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 import { NextResponse } from "next/server"
 import { buildAttendeeQrValue } from "@/lib/attendee-qr"
 import { buildAttendeeQrMail } from "@/lib/attendee-qr-mail"
@@ -38,15 +38,7 @@ export async function POST(req: Request) {
     }
     const banner = await buildEventBannerMail(featureImage)
 
-    const transporter = nodemailer.createTransport({
-      host: "smtp.hostinger.com",
-      port: 465,
-      secure: true,
-      auth: {
-        user: "no-reply@waspi.ph",
-        pass: "@Notsotrickypassword123",
-      },
-    })
+    const transporter = createMailer()
 
     const firstName = String(name || "").trim().split(/\s+/)[0] || name
     const template = event_id
@@ -72,7 +64,7 @@ export async function POST(req: Request) {
     )
 
     await transporter.sendMail({
-      from: `"${rendered.fromName}" <no-reply@waspi.ph>`,
+      from: mailFrom(rendered.fromName),
       to: email,
       subject: rendered.subject,
       html: rendered.html,

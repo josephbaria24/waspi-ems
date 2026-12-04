@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 
 function escapeHtml(value: string) {
   return String(value || "")
@@ -23,16 +23,7 @@ export async function sendMembershipReviewEmail(input: {
   const reason = escapeHtml(input.reason || "Please upload a clearer or corrected payment receipt.")
   const approved = input.action === "approve"
 
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: Number(process.env.SMTP_PORT || 587) === 465,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  })
-
+  const transporter = createMailer()
   const fromName = (process.env.SMTP_FROM_NAME || "WASPI Membership").replace(/"/g, "")
 
   const html = approved
@@ -79,7 +70,7 @@ export async function sendMembershipReviewEmail(input: {
     `
 
   await transporter.sendMail({
-    from: `"${fromName}" <no-reply@waspi.ph>`,
+    from: mailFrom(fromName),
     to: input.email,
     subject: approved
       ? `WASPI membership approved · ${input.trackingNumber}`

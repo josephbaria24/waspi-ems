@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 import { createClient } from "@supabase/supabase-js"
 import { renderEmailTemplate } from "@/lib/email-templates"
 import { loadEventEmailTemplate } from "@/lib/load-event-email-template"
@@ -13,15 +13,7 @@ const supabase = createClient(
 )
 
 // ✅ Setup SMTP transporter (Hostinger)
-const transporter = nodemailer.createTransport({
-  host: "smtp.hostinger.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: "no-reply@waspi.ph",
-    pass: "@Notsotrickypassword123",
-  },
-})
+const transporter = createMailer()
 
 // ✅ Email validation function
 function isValidEmail(email: string): boolean {
@@ -112,7 +104,7 @@ export async function POST(req: Request) {
         }, { bannerSrc: banner?.src })
 
         const mailOptions = {
-          from: `"${rendered.fromName}" <no-reply@waspi.ph>`,
+          from: mailFrom(rendered.fromName),
           to: cleanEmail,
           subject: rendered.subject,
           html: rendered.html,

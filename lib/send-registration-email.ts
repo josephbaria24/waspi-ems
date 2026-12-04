@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 import { getMembershipSettings } from "@/lib/membership-settings-store"
 import { formatPeso, getPlan } from "@/lib/membership-settings"
 
@@ -39,16 +39,7 @@ export async function sendRegistrationEmail(input: RegistrationEmailInput) {
   const trackingNumber = escapeHtml(input.trackingNumber)
   const totalDue = formatPeso(Number(input.totalDue ?? plan.price))
 
-  const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: Number(process.env.SMTP_PORT || 587) === 465,
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-    },
-  })
-
+  const transporter = createMailer()
   const fromName = (process.env.SMTP_FROM_NAME || "WASPI Membership").replace(/"/g, "")
 
   const html = `
@@ -111,7 +102,7 @@ export async function sendRegistrationEmail(input: RegistrationEmailInput) {
   `
 
   await transporter.sendMail({
-    from: `"${fromName}" <no-reply@waspi.ph>`,
+    from: mailFrom(fromName),
     to: input.email,
     subject: `WASPI registration summary · ${input.trackingNumber}`,
     html,

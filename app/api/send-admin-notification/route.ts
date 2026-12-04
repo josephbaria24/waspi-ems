@@ -1,17 +1,9 @@
 import { NextResponse } from "next/server"
-import nodemailer from "nodemailer"
+import { createMailer, mailFrom } from "@/lib/mailer"
 import { renderEmailTemplate } from "@/lib/email-templates"
 import { loadEventEmailTemplate } from "@/lib/load-event-email-template"
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.hostinger.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: "no-reply@waspi.ph",
-    pass: "@Notsotrickypassword123",
-  },
-})
+const transporter = createMailer()
 
 export async function POST(request: Request) {
   try {
@@ -55,7 +47,7 @@ export async function POST(request: Request) {
       })
 
       await transporter.sendMail({
-        from: `"${rendered.fromName}" <no-reply@waspi.ph>`,
+        from: mailFrom(rendered.fromName),
         to: "no-reply@waspi.ph",
         subject: rendered.subject,
         html: rendered.html,
@@ -186,7 +178,7 @@ export async function POST(request: Request) {
     `
 
     await transporter.sendMail({
-      from: '"Event Registration System" <no-reply@waspi.ph>',
+      from: mailFrom("Event Registration System"),
       to: "no-reply@waspi.ph",
       subject: `New Registration: ${fullName} - ${event_name}`,
       html: htmlContent,
