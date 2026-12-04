@@ -10,6 +10,7 @@ import { Search, Send, Loader2, Award, Trophy, CalendarCheck, Users, Mic, UserCi
 import { supabase } from "@/lib/supabase-client"
 import { EmailStatusTags } from "@/components/email-status-tags"
 import { mergeEmailStatus, readLocalEmailStatus, rememberEmailStatus, type EmailStatus } from "@/lib/email-status"
+import { beginSendJob, finishSendJob, isSendJobRunning, tickSendJob } from "@/lib/send-progress"
 import { Progress } from "@/components/ui/progress"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
@@ -227,7 +228,7 @@ export default function SendDirectCertificateModal({
   }
 
   // Send certificates
-  const handleSend = async () => {
+  const handleSend = () => {
     if (selectedIds.size === 0) {
       alert("Please select at least one attendee")
       return
@@ -238,66 +239,38 @@ export default function SendDirectCertificateModal({
       return
     }
 
-    setSending(true)
-    setShowResults(false)
-    setSendProgress({ current: 0, total: selectedIds.size })
-    setSendResults([])
-
-    const selectedAttendees = attendees.filter((a) => selectedIds.has(a.id))
-    const results: SendResult[] = []
-
-    for (let i = 0; i < selectedAttendees.length; i++) {
-      const attendee = selectedAttendees[i]
-      
-      try {
-        const response = await fetch("/api/send-direct-certificate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            referenceId: attendee.reference_id,
-            templateType: selectedTemplate
-          }),
-        })
-
-        const data = await response.json()
-
-        if (response.ok && data.success) {
-          rememberEmailStatus([attendee.id], { direct_certificate: true })
-          setAttendees((current) =>
-            current.map((item) =>
-              item.id === attendee.id
-                ? { ...item, email_status: mergeEmailStatus(item.email_status, { direct_certificate: true }) }
-                : item,
-            ),
-          )
-          results.push({
-            name: `${attendee.personal_name} ${attendee.last_name}`,
-            email: attendee.email,
-            status: "success"
-          })
-        } else {
-          results.push({
-            name: `${attendee.personal_name} ${attendee.last_name}`,
-            email: attendee.email,
-            status: "error",
-            error: data.error || "Failed to send certificate"
-          })
-        }
-      } catch (error: any) {
-        results.push({
-          name: `${attendee.personal_name} ${attendee.last_name}`,
-          email: attendee.email,
-          status: "error",
-          error: error.message || "Network error"
-        })
-      }
-
-      setSendProgress({ current: i + 1, total: selectedIds.size })
-      setSendResults([...results])
+    if (isSendJobRunning()) {
+      alert("An email send is already in progress.")
+      return
     }
 
-    setSending(false)
-    setShowResults(true)
+    const selectedAttendees = attendees.filter((a) => selectedIds.has(a.id))
+    const templateType = selectedTemplate
+    onClose()
+    beginSendJob("Send certificates", selectedAttendees.length)
+
+    void (async () => {
+      for (const attendee of selectedAttendees) {
+        let ok = false
+        try {
+          const response = await fetch("/api/send-direct-certificate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              referenceId: attendee.reference_id,
+              templateType,
+            }),
+          })
+          const data = await response.json()
+          ok = response.ok && data.success
+          if (ok) rememberEmailStatus([attendee.id], { direct_certificate: true })
+        } catch {
+          ok = false
+        }
+        tickSendJob(ok)
+      }
+      finishSendJob()
+    })()
   }
 
   const successCount = sendResults.filter(r => r.status === "success").length
@@ -560,7 +533,7 @@ export default function SendDirectCertificateModal({
         )}
 
         <DialogFooter className="pt-4 border-t">
-          <Button variant="outline" onClick={onClose} disabled={sending}>
+          <Button variant="outline" onClick={onClose}>
             {showResults ? "Close" : "Cancel"}
           </Button>
           {!showResults && (

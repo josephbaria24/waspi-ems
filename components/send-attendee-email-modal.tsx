@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase-client"
 import { EmailStatusTags } from "@/components/email-status-tags"
 import type { EmailStatus } from "@/lib/email-status"
 import { mergeEmailStatus, readLocalEmailStatus, rememberEmailStatus } from "@/lib/email-status"
+import { beginSendJob, finishSendJob, isSendJobRunning, tickSendJob } from "@/lib/send-progress"
 
 type Attendee = {
   id: number
@@ -112,41 +113,42 @@ export default function SendAttendeeEmailModal({
     setSelectedIds(next)
   }
 
-  const send = async () => {
+  const send = () => {
     if (selectedIds.size === 0 || sending) return
-    setSending(true)
-    setResult(null)
-    try {
-      const response = await fetch("/api/send-attendee-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          eventId,
-          attendeeIds: Array.from(selectedIds),
-          kind,
-        }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || "Failed to send emails")
-      const sent = new Set((data.result?.successful || []).map((item: { id: number }) => item.id))
-      const patch: EmailStatus = kind === "qr" ? { qr: true, qr_resent: true } : { event_info: true }
-      rememberEmailStatus(Array.from(sent), patch)
-      setAttendees((current) =>
-        current.map((attendee) => {
-          if (!sent.has(attendee.id)) return attendee
-          return { ...attendee, email_status: mergeEmailStatus(attendee.email_status, patch) }
-        }),
-      )
-      setResult(data.result || { successful: [], failed: [] })
-    } catch (error) {
-      alert(error instanceof Error ? error.message : "Failed to send emails")
-    } finally {
-      setSending(false)
+    if (isSendJobRunning()) {
+      alert("An email send is already in progress.")
+      return
     }
+
+    const ids = Array.from(selectedIds)
+    const patch: EmailStatus = kind === "qr" ? { qr: true, qr_resent: true } : { event_info: true }
+    const jobTitle = title
+    onClose()
+    beginSendJob(jobTitle, ids.length)
+
+    void (async () => {
+      for (const id of ids) {
+        let ok = false
+        try {
+          const response = await fetch("/api/send-attendee-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eventId, attendeeIds: [id], kind }),
+          })
+          const data = await response.json()
+          ok = response.ok && (data.result?.successful?.length || 0) > 0
+          if (ok) rememberEmailStatus([id], patch)
+        } catch {
+          ok = false
+        }
+        tickSendJob(ok)
+      }
+      finishSendJob()
+    })()
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !sending && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-hidden rounded-2xl sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -219,7 +221,7 @@ export default function SendAttendeeEmailModal({
         )}
 
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose} disabled={sending} className="rounded-xl">
+          <Button type="button" variant="outline" onClick={onClose} className="rounded-xl">
             Close
           </Button>
           <Button

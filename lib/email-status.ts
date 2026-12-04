@@ -44,6 +44,7 @@ export function rememberEmailStatus(ids: number[], patch: EmailStatus) {
     all[String(id)] = mergeEmailStatus(all[String(id)], patch)
   }
   window.localStorage.setItem(LOCAL_KEY, JSON.stringify(all))
+  window.dispatchEvent(new Event("waspi-email-status"))
 }
 
 export function emailStatusTags(status?: EmailStatus | null, evaluated?: boolean) {

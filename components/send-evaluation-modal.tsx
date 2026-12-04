@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { CheckCircle2, XCircle, Loader2, Clock, TrendingUp, Users } from "lucide-react"
 import { EmailStatusTags } from "@/components/email-status-tags"
 import { mergeEmailStatus, readLocalEmailStatus, rememberEmailStatus, type EmailStatus } from "@/lib/email-status"
+import { beginSendJob, finishSendJob, isSendJobRunning, tickSendJob } from "@/lib/send-progress"
 
 interface SendEvaluationsModalProps {
   eventId: number
@@ -131,37 +132,39 @@ export default function SendEvaluationsModal({
   }
 
   // Email sending
-  const sendEmails = async () => {
+  const sendEmails = () => {
     if (!selectedIds.length) {
       alert("Please select at least one attendee.")
       return
     }
-
-    setSending(true)
-    setResult(null)
-
-    const res = await fetch("/api/send-evaluations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ eventId, attendeeIds: selectedIds }),
-    })
-
-    const data = await res.json()
-    setSending(false)
-
-    if (res.ok) {
-      const sent = (data.result?.successful || []).map((item: { id: number }) => item.id)
-      rememberEmailStatus(sent, { evaluation: true })
-      setAttendees((current) =>
-        current.map((attendee) =>
-          sent.includes(attendee.id)
-            ? { ...attendee, hassentevaluation: true, email_status: mergeEmailStatus(attendee.email_status, { evaluation: true }) }
-            : attendee,
-        ),
-      )
-      setResult(data.result)
+    if (isSendJobRunning()) {
+      alert("An email send is already in progress.")
+      return
     }
-    else alert(`❌ Error: ${data.error || "Failed to send emails."}`)
+
+    const ids = [...selectedIds]
+    handleClose()
+    beginSendJob("Send evaluations", ids.length)
+
+    void (async () => {
+      for (const id of ids) {
+        let ok = false
+        try {
+          const res = await fetch("/api/send-evaluations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ eventId, attendeeIds: [id] }),
+          })
+          const data = await res.json()
+          ok = res.ok && (data.result?.successful?.length || 0) > 0
+          if (ok) rememberEmailStatus([id], { evaluation: true })
+        } catch {
+          ok = false
+        }
+        tickSendJob(ok)
+      }
+      finishSendJob()
+    })()
   }
 
   const handleClose = () => {
@@ -388,7 +391,7 @@ export default function SendEvaluationsModal({
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 mt-4">
-              <Button variant="outline" onClick={handleClose} disabled={sending}>
+              <Button variant="outline" onClick={handleClose}>
                 Cancel
               </Button>
               <Button

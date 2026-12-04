@@ -14,6 +14,8 @@ import { Progress } from "@/components/ui/progress"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { supabase } from "@/lib/supabase-client"
 import { attendanceMatchesDate, scheduleDateEpoch } from "@/lib/attendance-date"
+import { EmailStatusTags } from "@/components/email-status-tags"
+import { mergeEmailStatus, readLocalEmailStatus, rememberEmailStatus, type EmailStatus } from "@/lib/email-status"
 
 interface Attendee {
   id: number
@@ -32,6 +34,8 @@ interface Attendee {
   payment_status?: string
   reference_id?: string
   roles?: string[]
+  hassentevaluation?: boolean
+  email_status?: EmailStatus | null
 }
 
 interface EventScheduleDate {
@@ -55,6 +59,30 @@ interface EmailResult {
   email: string
   status: "success" | "error" | "skipped"
   error?: string
+}
+
+function toAttendee(a: any): Attendee {
+  const local = readLocalEmailStatus()
+  return {
+    id: a.id,
+    name: `${a.personal_name ?? ""} ${a.last_name ?? ""}`.trim(),
+    email: a.email ?? "",
+    attendance: a.attendance || [],
+    personal_name: a.personal_name,
+    middle_name: a.middle_name,
+    last_name: a.last_name,
+    mobile_number: a.mobile_number,
+    date_of_birth: a.date_of_birth,
+    address: a.address,
+    company: a.company,
+    position: a.position,
+    company_address: a.company_address,
+    payment_status: a.payment_status || "Pending",
+    reference_id: a.reference_id,
+    roles: a.roles || [],
+    hassentevaluation: Boolean(a.hassentevaluation),
+    email_status: mergeEmailStatus(local[String(a.id)], a.email_status),
+  }
 }
 
 export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId: string; scheduleDates: EventScheduleDate[]; refreshKey?: number }) {
@@ -85,30 +113,27 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
 
       if (data) {
         setAttendees(
-          data.map((a: any) => ({
-            id: a.id,
-            name: `${a.personal_name ?? ""} ${a.last_name ?? ""}`.trim(),
-            email: a.email ?? "",
-            attendance: a.attendance || [],
-            personal_name: a.personal_name,
-            middle_name: a.middle_name,
-            last_name: a.last_name,
-            mobile_number: a.mobile_number,
-            date_of_birth: a.date_of_birth,
-            address: a.address,
-            company: a.company,
-            position: a.position,
-            company_address: a.company_address,
-            payment_status: a.payment_status || "Pending",
-            reference_id: a.reference_id,
-            roles: a.roles || []
-          }))
+          data.map((a: any) => toAttendee(a))
         )
       }
     }
 
     fetchAttendees()
   }, [eventId, refreshKey])
+
+  useEffect(() => {
+    const syncEmailTags = () => {
+      const local = readLocalEmailStatus()
+      setAttendees((current) =>
+        current.map((attendee) => ({
+          ...attendee,
+          email_status: mergeEmailStatus(local[String(attendee.id)], attendee.email_status),
+        })),
+      )
+    }
+    window.addEventListener("waspi-email-status", syncEmailTags)
+    return () => window.removeEventListener("waspi-email-status", syncEmailTags)
+  }, [])
 
   // Exempt from payment tracking: Organizer, Speaker, or tagged Non-Paying
   const isPaymentExempt = useCallback((roles?: string[]) => {
@@ -329,6 +354,14 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
         const data = await response.json()
 
         if (data.success) {
+          rememberEmailStatus([attendee.id], { qr: true })
+          setAttendees((current) =>
+            current.map((item) =>
+              item.id === attendee.id
+                ? { ...item, email_status: mergeEmailStatus(item.email_status, { qr: true }) }
+                : item,
+            ),
+          )
           results.push({
             name: attendee.name,
             email: attendee.email,
@@ -478,24 +511,7 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
 
       if (data) {
         setAttendees(
-          data.map((a: any) => ({
-            id: a.id,
-            name: `${a.personal_name ?? ""} ${a.last_name ?? ""}`.trim(),
-            email: a.email ?? "",
-            attendance: a.attendance || [],
-            personal_name: a.personal_name,
-            middle_name: a.middle_name,
-            last_name: a.last_name,
-            mobile_number: a.mobile_number,
-            date_of_birth: a.date_of_birth,
-            address: a.address,
-            company: a.company,
-            position: a.position,
-            company_address: a.company_address,
-            payment_status: a.payment_status || "Pending",
-            reference_id: a.reference_id,
-            roles: a.roles || []
-          }))
+          data.map((a: any) => toAttendee(a))
         )
       }
 
@@ -525,24 +541,7 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
 
       if (data) {
         setAttendees(
-          data.map((a: any) => ({
-            id: a.id,
-            name: `${a.personal_name ?? ""} ${a.last_name ?? ""}`.trim(),
-            email: a.email ?? "",
-            attendance: a.attendance || [],
-            personal_name: a.personal_name,
-            middle_name: a.middle_name,
-            last_name: a.last_name,
-            mobile_number: a.mobile_number,
-            date_of_birth: a.date_of_birth,
-            address: a.address,
-            company: a.company,
-            position: a.position,
-            company_address: a.company_address,
-            payment_status: a.payment_status || "Pending",
-            reference_id: a.reference_id,
-            roles: a.roles || []
-          }))
+          data.map((a: any) => toAttendee(a))
         )
       }
 
@@ -1016,6 +1015,7 @@ export function AttendeesList({ eventId, scheduleDates, refreshKey }: { eventId:
                                 Duplicate · {duplicateReason}
                               </span>
                             )}
+                            <EmailStatusTags status={attendee.email_status} evaluated={attendee.hassentevaluation} />
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {attendee.roles && attendee.roles.length > 0 ? (
                                 attendee.roles.map((role) => (
